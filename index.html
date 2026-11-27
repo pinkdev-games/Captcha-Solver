@@ -1,1 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
+  <title>Captcha_AI_Trainer</title>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: #10131c;
+      color: white;
+      font-family: Arial, sans-serif;
+    }
+
+    .container {
+      width: 90%;
+      max-width: 440px;
+      padding: 30px;
+      background: #1b2030;
+      border-radius: 18px;
+      text-align: center;
+      box-shadow: 0 10px 40px #0005;
+    }
+
+    h1 {
+      font-size: 26px;
+      margin-bottom: 10px;
+    }
+
+    p {
+      color: #b7bfd4;
+    }
+
+    .puzzle {
+      margin: 25px 0;
+      padding: 25px 10px;
+      background: #080b12;
+      border: 1px solid #414a65;
+      border-radius: 12px;
+      font-size: 32px;
+      font-weight: bold;
+      letter-spacing: 8px;
+      overflow-wrap: anywhere;
+      user-select: none;
+    }
+
+    input {
+      width: 100%;
+      padding: 14px;
+      margin-bottom: 12px;
+      border-radius: 8px;
+      border: 1px solid #414a65;
+      background: #10131c;
+      color: white;
+      font-size: 18px;
+      text-align: center;
+    }
+
+    button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #697cff;
+      color: white;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #5267f0;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    #status {
+      margin-top: 20px;
+      min-height: 24px;
+      font-weight: bold;
+    }
+
+    .score {
+      margin-top: 15px;
+      color: #aebaff;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <h1>Captcha_AI_Trainer</h1>
+
+    <p>
+      Practice recognizing randomly generated characters.
+    </p>
+
+    <div class="puzzle" id="puzzle"></div>
+
+    <input
+      id="answerInput"
+      type="text"
+      maxlength="6"
+      placeholder="Enter the characters"
+      autocomplete="off"
+      spellcheck="false"
+    >
+
+    <button id="submitButton">
+      Submit Answer
+    </button>
+
+    <button id="newButton">
+      New Practice Puzzle
+    </button>
+
+    <div id="status"></div>
+
+    <div class="score">
+      Score: <span id="score">0</span>
+    </div>
+  </main>
+
+  <script>
+    // Supabase connection
+    const SUPABASE_URL =
+      "https://ydcfqiionwxxamulheer.supabase.co";
+
+    // Replace this with your Supabase publishable key.
+    // Never put your service_role key in frontend code.
+    const SUPABASE_KEY = "sb_publishable_rtwJ7irAxfW4WcHDaVeZsA_KeYzptSJ";
+
+    const supabaseClient = window.supabase.createClient(
+      SUPABASE_URL,
+      SUPABASE_KEY
+    );
+
+    const puzzleElement = document.getElementById("puzzle");
+    const answerInput = document.getElementById("answerInput");
+    const statusElement = document.getElementById("status");
+    const scoreElement = document.getElementById("score");
+    const submitButton = document.getElementById("submitButton");
+    const newButton = document.getElementById("newButton");
+
+    const characters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    let correctAnswer = "";
+    let score = 0;
+    let answered = false;
+
+    // Generate a synthetic practice puzzle.
+    function generatePuzzle() {
+      correctAnswer = "";
+
+      for (let i = 0; i < 6; i++) {
+        const randomIndex = Math.floor(
+          Math.random() * characters.length
+        );
+
+        correctAnswer += characters[randomIndex];
+      }
+
+      puzzleElement.textContent = correctAnswer;
+
+      answerInput.value = "";
+      answerInput.disabled = false;
+
+      submitButton.disabled = false;
+
+      statusElement.textContent = "";
+      answered = false;
+
+      answerInput.focus();
+    }
+
+    // Check the user's answer.
+    async function submitAnswer() {
+      if (answered) return;
+
+      const userAnswer = answerInput.value
+        .trim()
+        .toUpperCase();
+
+      if (!userAnswer) {
+        statusElement.textContent = "Enter an answer first.";
+        return;
+      }
+
+      answered = true;
+
+      const isCorrect = userAnswer === correctAnswer;
+      const attemptScore = isCorrect ? 1 : 0;
+
+      if (isCorrect) {
+        score++;
+        statusElement.textContent = "Correct!";
+      } else {
+        statusElement.textContent = "Not quite. Try another puzzle!";
+      }
+
+      scoreElement.textContent = score;
+
+      answerInput.disabled = true;
+      submitButton.disabled = true;
+
+      await saveTrainingSession(attemptScore, correctAnswer);
+    }
+
+    // Save the result to Supabase.
+    async function saveTrainingSession(attemptScore, answer) {
+      statusElement.textContent += " Saving...";
+
+      const { error } = await supabaseClient
+        .from("training_sessions")
+        .insert({
+          score: attemptScore,
+          answer: answer
+        });
+
+      if (error) {
+        console.error("Supabase error:", error);
+
+        statusElement.textContent +=
+          " Database save failed. Check your Supabase setup.";
+
+        return;
+      }
+
+      statusElement.textContent += " Saved!";
+    }
+
+    submitButton.addEventListener("click", submitAnswer);
+
+    newButton.addEventListener("click", generatePuzzle);
+
+    answerInput.addEventListener("keydown", function(event) {
+      if (event.key === "Enter") {
+        submitAnswer();
+      }
+    });
+
+    // Start the first puzzle.
+    generatePuzzle();
+  </script>
+</body>
+</html>
